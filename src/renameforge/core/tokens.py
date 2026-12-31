@@ -55,6 +55,7 @@ def resolve_template(
     *,
     num: int = 1,
     name: str | None = None,
+    is_directory: bool | None = None,
 ) -> str:
     """Expand supported tokens for ``path`` without making network calls.
 
@@ -67,9 +68,11 @@ def resolve_template(
     exif_date = _exif_datetime(path)
     audio_artist, audio_title = _audio_tags(path)
     current_name = Path(name) if name is not None else path
-    extension = current_name.suffix
+    if is_directory is None:
+        is_directory = path.is_dir()
+    extension = "" if is_directory else current_name.suffix
     values = {
-        "name": current_name.stem,
+        "name": current_name.name if is_directory else current_name.stem,
         "ext": extension[1:] if extension.startswith(".") else extension,
         "parent": path.parent.name,
         "date_mod": modified,

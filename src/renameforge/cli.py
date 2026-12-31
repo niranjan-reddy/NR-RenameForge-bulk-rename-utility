@@ -8,7 +8,7 @@ from pathlib import Path
 
 from renameforge.config import accept_eula, has_accepted_eula, read_eula
 from renameforge.core.executor import RenameExecutionError, RenameExecutor
-from renameforge.core.ingest import collect_files
+from renameforge.core.ingest import collect_directories, collect_files
 from renameforge.core.journal import UndoJournal
 from renameforge.core.models import RenameItem, RenameStatus
 from renameforge.core.rules import (
@@ -64,7 +64,7 @@ def main(
     """Run CLI preview, apply, or undo; preview is the safe default."""
     parser = argparse.ArgumentParser(
         prog="renameforge",
-        description="Rename files using locally saved RenameForge presets.",
+        description="Rename files or directories using a saved preset.",
     )
     parser.add_argument("--cli", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version="RenameForge 0.1.0")
@@ -88,7 +88,14 @@ def main(
     parser.add_argument(
         "--recursive", action="store_true", help="Include files in subfolders"
     )
+    parser.add_argument(
+        "--directories",
+        action="store_true",
+        help="Treat each positional path as a directory name to rename",
+    )
     args = parser.parse_args(argv)
+    if args.directories and args.recursive:
+        parser.error("--directories cannot be combined with --recursive")
 
     try:
         eula_content = read_eula(eula_path)
@@ -134,9 +141,10 @@ def main(
     store = journal or UndoJournal()
 
     if args.undo_last:
-        if args.paths or args.preset or args.recursive:
+        if args.paths or args.preset or args.recursive or args.directories:
             parser.error(
-                "--undo-last cannot be combined with paths, --preset, or --recursive"
+                "--undo-last cannot be combined with paths, --preset, "
+                "--recursive, or --directories"
             )
         batch = store.get_last_batch()
         if batch is None:
@@ -147,11 +155,11 @@ def main(
         except RenameExecutionError as error:
             print(f"Undo failed: {error}", file=sys.stderr)
             return 1
-        print(f"Undid batch {batch.batch_id} ({len(batch.paths)} files)")
+        print(f"Undid batch {batch.batch_id} ({len(batch.paths)} items)")
         return 0
 
     if not args.paths:
-        parser.error("provide one or more files/folders, or use --undo-last")
+        parser.error("provide paths to process, or use --undo-last")
     if not args.preset:
         parser.error("--preset is required for preview and apply")
     try:
@@ -161,12 +169,17 @@ def main(
         return 2
 
     try:
-        sources = collect_files(args.paths, recursive=args.recursive)
-    except OSError as error:
+        sources = (
+            collect_directories(args.paths)
+            if args.directories
+            else collect_files(args.paths, recursive=args.recursive)
+        )
+    except (OSError, ValueError) as error:
         print(f"Could not read the supplied paths: {error}", file=sys.stderr)
         return 2
     if not sources:
-        print("No files matched the supplied paths", file=sys.stderr)
+        kind = "directories" if args.directories else "files"
+        print(f"No {kind} matched the supplied paths", file=sys.stderr)
         return 2
     try:
         targets = apply_rules_to_paths(sources, rules)
@@ -193,7 +206,8 @@ def main(
         changed_count = sum(
             item.status == RenameStatus.OK for item in preview
         )
-        print(f"Dry run: {changed_count} file(s) would be renamed")
+        kind = "directory" if args.directories else "file"
+        print(f"Dry run: {changed_count} {kind}(s) would be renamed")
         return 0
     try:
         batch_id = RenameExecutor(store).execute_batch(

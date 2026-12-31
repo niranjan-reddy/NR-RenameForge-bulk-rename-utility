@@ -123,6 +123,23 @@ def test_sequence_sort_order_can_use_size(tmp_path):
     assert expected == [tmp_path / "large2.txt", tmp_path / "small1.txt"]
 
 
+def test_directory_rules_treat_dotted_names_as_a_whole(tmp_path):
+    source = tmp_path / "Release.V1"
+    source.mkdir()
+    expected = apply_rules_to_paths(
+        [source],
+        [
+            FindReplaceRule(find="V1", replace="v2"),
+            CaseRule(mode="lowercase"),
+        ],
+    )
+
+    assert expected == [tmp_path / "release.v2"]
+    assert ExtensionRule(action="strip").apply("Release.V1", path=source) == (
+        "Release.V1"
+    )
+
+
 def test_token_template_rule_includes_number_and_extension(tmp_path):
     source = tmp_path / "picture.png"
     rule = TokenTemplateRule(template="{name}_{num:03d}.{ext}")

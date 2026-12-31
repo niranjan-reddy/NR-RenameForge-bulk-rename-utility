@@ -28,6 +28,13 @@ def test_resolves_dates_and_gracefully_falls_back_for_missing_metadata(tmp_path)
     assert "__" in result
 
 
+def test_directory_template_uses_full_dotted_directory_name(tmp_path):
+    directory = tmp_path / "Release.V1"
+    directory.mkdir()
+
+    assert resolve_template(directory, "{name}-{ext}") == "Release.V1-"
+
+
 def test_unknown_token_is_reported(tmp_path):
     try:
         resolve_template(tmp_path / "file.txt", "{unknown}")

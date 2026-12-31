@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 
 from renameforge.config import accept_eula, has_accepted_eula
 from renameforge.core.executor import RenameExecutionError, RenameExecutor
-from renameforge.core.ingest import collect_files
+from renameforge.core.ingest import collect_directories, collect_files
 from renameforge.core.journal import UndoJournal
 from renameforge.core.models import RenameItem, RenameStatus
 from renameforge.core.rules import (
@@ -96,6 +96,12 @@ class MainWindow(QMainWindow):
         add_folder = QPushButton("Add Folder")
         add_folder.clicked.connect(self._choose_folder)
         toolbar.addWidget(add_folder)
+        add_directory_names = QPushButton("Add Folder Names")
+        add_directory_names.setToolTip(
+            "Select directories themselves to rename, not their contents"
+        )
+        add_directory_names.clicked.connect(self._choose_directory_names)
+        toolbar.addWidget(add_directory_names)
         self.include_subfolders = QCheckBox("Include Subfolders")
         toolbar.addWidget(self.include_subfolders)
         self.glob_filter = self._toolbar_line_edit("*.jpg;*.png", 150)
@@ -215,13 +221,13 @@ class MainWindow(QMainWindow):
         )
         self.summary_label.setObjectName("summaryLabel")
         bottom.addWidget(self.summary_label, 1)
-        self.apply_button = QPushButton("Apply Rename (0 files)")
+        self.apply_button = QPushButton("Apply Rename (0 items)")
         self.apply_button.setObjectName("primaryButton")
         self.apply_button.clicked.connect(self.apply_rename)
         bottom.addWidget(self.apply_button)
         layout.addLayout(bottom)
         self.setCentralWidget(root)
-        self.statusBar().showMessage("Ready — files are processed locally")
+        self.statusBar().showMessage("Ready — local or mounted filesystem paths")
 
     def _load_stylesheet(self) -> None:
         path = Path(__file__).with_name("styles.qss")
@@ -243,6 +249,28 @@ class MainWindow(QMainWindow):
                 recursive=self.include_subfolders.isChecked(),
                 patterns=self.glob_filter.text(),
             )
+
+    def _choose_directory_names(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Add Folder Name to Rename")
+        if folder:
+            self.add_directory_names([folder])
+
+    def add_directory_names(self, paths: Iterable[str | Path]) -> None:
+        """Add exact directory paths as rename targets without expanding them."""
+        try:
+            candidates = collect_directories(paths)
+        except (OSError, ValueError) as error:
+            self.statusBar().showMessage(f"Could not add directory: {error}")
+            return
+        existing = {str(path).casefold() for path in self.sources}
+        self.sources.extend(
+            path for path in candidates if str(path).casefold() not in existing
+        )
+        self.sources.sort(key=lambda item: (item.name.casefold(), str(item)))
+        self.statusBar().showMessage(
+            f"Added {len(candidates)} directory name(s) to the preview", 5000
+        )
+        self._refresh_preview()
 
     def add_paths(
         self,
@@ -388,7 +416,7 @@ class MainWindow(QMainWindow):
             f"Total: {len(items)}    Will Rename: {changed_count}    "
             f"Collisions: {collision_count}    Errors: {invalid_count}"
         )
-        self.apply_button.setText(f"Apply Rename ({changed_count} files)")
+        self.apply_button.setText(f"Apply Rename ({changed_count} items)")
         self.apply_button.setEnabled(
             changed_count > 0
             and collision_count == 0
@@ -407,7 +435,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Apply Rename",
-            f"Rename {changed_count} selected file(s)?",
+            f"Rename {changed_count} selected item(s)?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -421,7 +449,7 @@ class MainWindow(QMainWindow):
             self._refresh_preview()
             return
         QMessageBox.information(
-            self, "Rename complete", f"Renamed {changed_count} file(s)."
+            self, "Rename complete", f"Renamed {changed_count} item(s)."
         )
         self.sources = [
             item.target_path if item.status == RenameStatus.OK else item.source_path
@@ -503,7 +531,7 @@ class MainWindow(QMainWindow):
             self.undo_button.setText("Undo Last Batch")
             self.undo_button.setEnabled(False)
         else:
-            self.undo_button.setText(f"Undo Last Batch ({len(batch.paths)} files)")
+            self.undo_button.setText(f"Undo Last Batch ({len(batch.paths)} items)")
             self.undo_button.setEnabled(True)
 
     def undo_last_batch(self) -> None:
@@ -514,7 +542,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Undo Last Batch",
-            f"Restore the previous names of {len(batch.paths)} file(s)?",
+            f"Restore the previous names of {len(batch.paths)} item(s)?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )

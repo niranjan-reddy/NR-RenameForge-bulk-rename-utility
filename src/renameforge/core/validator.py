@@ -25,6 +25,14 @@ def _normalized_path(path: Path) -> str:
     return os.path.normcase(os.path.abspath(os.fspath(path)))
 
 
+def _is_descendant(path: str, parent: str) -> bool:
+    try:
+        Path(path).relative_to(Path(parent))
+    except ValueError:
+        return False
+    return True
+
+
 def _invalid_reasons(target: Path) -> list[str]:
     name = target.name
     reasons: list[str] = []
@@ -68,6 +76,33 @@ def validate_batch(items: Iterable[RenameItem]) -> list[RenameItem]:
         ):
             reasons.append("Target must remain in the source directory")
         reasons_by_row.append(reasons)
+
+    moving_directories = [
+        (index, _normalized_path(item.source_path))
+        for index, item in enumerate(rows)
+        if item.selected
+        and _normalized_path(item.source_path) != _normalized_path(item.target_path)
+        and item.source_path.is_dir()
+    ]
+    for directory_index, directory_path in moving_directories:
+        for descendant_index, item in enumerate(rows):
+            if (
+                not item.selected
+                or descendant_index == directory_index
+                or not _is_descendant(
+                    _normalized_path(item.source_path), directory_path
+                )
+            ):
+                continue
+            message = (
+                "Cannot rename a directory and one of its descendants "
+                "in the same batch"
+            )
+            if message not in reasons_by_row[directory_index]:
+                reasons_by_row[directory_index].append(message)
+            if message not in reasons_by_row[descendant_index]:
+                reasons_by_row[descendant_index].append(message)
+
     collision_by_row: list[list[str]] = [[] for _ in rows]
     for indexes in targets.values():
         if len(indexes) > 1:

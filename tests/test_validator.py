@@ -76,3 +76,41 @@ def test_rejects_targets_outside_the_source_directory(tmp_path):
     validated = validate_batch([item])[0]
     assert validated.status == RenameStatus.INVALID
     assert "source directory" in validated.message
+
+
+def test_blocks_a_changing_directory_with_a_selected_descendant(tmp_path):
+    directory = tmp_path / "share-folder"
+    directory.mkdir()
+    child = directory / "inside.txt"
+    child.touch()
+    rows = validate_batch(
+        [
+            RenameItem(
+                source_path=directory,
+                target_path=tmp_path / "renamed-folder",
+            ),
+            RenameItem(source_path=child, target_path=directory / "renamed.txt"),
+        ]
+    )
+
+    assert [row.status for row in rows] == [
+        RenameStatus.INVALID,
+        RenameStatus.INVALID,
+    ]
+    assert all("descendants" in row.message for row in rows)
+
+
+def test_unchanged_directory_does_not_block_a_selected_descendant(tmp_path):
+    directory = tmp_path / "share-folder"
+    directory.mkdir()
+    child = directory / "inside.txt"
+    child.touch()
+    rows = validate_batch(
+        [
+            RenameItem(source_path=directory, target_path=directory),
+            RenameItem(source_path=child, target_path=directory / "renamed.txt"),
+        ]
+    )
+
+    assert rows[0].status == RenameStatus.UNCHANGED
+    assert rows[1].status == RenameStatus.OK

@@ -11,7 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from renameforge.core.tokens import resolve_template
 
 
-def _split_name(name: str) -> tuple[str, str]:
+def _is_directory_path(path: Path | None, is_directory: bool | None) -> bool:
+    if is_directory is not None:
+        return is_directory
+    return path.is_dir() if path is not None else False
+
+
+def _split_name(
+    name: str,
+    *,
+    path: Path | None = None,
+    is_directory: bool | None = None,
+) -> tuple[str, str]:
+    if _is_directory_path(path, is_directory):
+        return name, ""
     path = Path(name)
     return path.stem, path.suffix
 
@@ -26,7 +39,14 @@ class RenameRule(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     kind: str
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
         raise NotImplementedError
 
 
@@ -38,12 +58,21 @@ class FindReplaceRule(RenameRule):
     case_sensitive: bool = True
     scope: Literal["stem", "extension", "full"] = "stem"
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
         if not self.find:
             raise ValueError("Find text cannot be empty")
         if self.scope == "full":
             return self._replace(name)
-        stem, extension = _split_name(name)
+        stem, extension = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         if self.scope == "stem":
             return _join_name(self._replace(stem), extension)
         if not extension:
@@ -75,8 +104,19 @@ class ExtensionRule(RenameRule):
             return ""
         return value[1:] if value.startswith(".") else value
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
-        stem, current = _split_name(name)
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
+        if _is_directory_path(path, is_directory):
+            return name
+        stem, current = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         current_without_dot = current[1:] if current.startswith(".") else current
         action = {
             "force_lowercase": "lowercase",
@@ -113,8 +153,17 @@ class InsertAffixRule(RenameRule):
     text: str
     index: int = 0
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
-        stem, extension = _split_name(name)
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
+        stem, extension = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         if self.action == "prefix":
             changed = self.text + stem
         elif self.action == "suffix":
@@ -133,8 +182,17 @@ class StripTrimRule(RenameRule):
     ]
     count: int = Field(default=1, ge=0)
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
-        stem, extension = _split_name(name)
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
+        stem, extension = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         if self.action == "remove_first":
             changed = stem[self.count:]
         elif self.action == "remove_last":
@@ -160,8 +218,17 @@ class CaseRule(RenameRule):
         "lowercase", "UPPERCASE", "Title Case", "snake_case", "kebab-case", "camelCase",
     ]
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
-        stem, extension = _split_name(name)
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
+        stem, extension = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         if self.mode == "lowercase":
             changed = stem.lower()
         elif self.mode == "UPPERCASE":
@@ -189,9 +256,18 @@ class SequenceRule(RenameRule):
     sort_order: Literal["name", "modified", "size"] = "name"
     token: str = "{num}"
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
         number = f"{num:0{self.padding}d}" if self.padding else str(num)
-        stem, extension = _split_name(name)
+        stem, extension = _split_name(
+            name, path=path, is_directory=is_directory
+        )
         if self.position == "prefix":
             changed = number + stem
         elif self.position == "suffix":
@@ -205,9 +281,22 @@ class TokenTemplateRule(RenameRule):
     kind: Literal["token_template"] = "token_template"
     template: str
 
-    def apply(self, name: str, *, path: Path | None = None, num: int = 1) -> str:
+    def apply(
+        self,
+        name: str,
+        *,
+        path: Path | None = None,
+        num: int = 1,
+        is_directory: bool | None = None,
+    ) -> str:
         source = path if path is not None else Path(name)
-        return resolve_template(source, self.template, num=num, name=name)
+        return resolve_template(
+            source,
+            self.template,
+            num=num,
+            name=name,
+            is_directory=is_directory,
+        )
 
 
 Rule = Union[
@@ -277,12 +366,18 @@ def apply_rules_to_paths(paths: Sequence[Path], rules: Sequence[Rule]) -> list[P
     }
     for source in paths:
         name = source.name
+        is_directory = source.is_dir()
         for rule in rules:
             number = (
                 sequence_numbers[id(rule)].get(source, rule.start)
                 if isinstance(rule, SequenceRule)
                 else 1
             )
-            name = rule.apply(name, path=source, num=number)
+            name = rule.apply(
+                name,
+                path=source,
+                num=number,
+                is_directory=is_directory,
+            )
         results.append(source.with_name(name))
     return results

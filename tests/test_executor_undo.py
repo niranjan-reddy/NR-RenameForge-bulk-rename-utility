@@ -34,6 +34,67 @@ def test_two_phase_executor_handles_cyclic_renames_and_undo(tmp_path):
     assert journal.get_last_batch() is None
 
 
+def test_two_phase_executor_swaps_directories_and_undoes_them(tmp_path):
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    first.mkdir()
+    second.mkdir()
+    (first / "contents.txt").write_text("one", encoding="utf-8")
+    (second / "contents.txt").write_text("two", encoding="utf-8")
+    executor = RenameExecutor(UndoJournal(tmp_path / "journal.sqlite3"))
+
+    batch_id = executor.execute_batch([_item(first, second), _item(second, first)])
+
+    assert (first / "contents.txt").read_text(encoding="utf-8") == "two"
+    assert (second / "contents.txt").read_text(encoding="utf-8") == "one"
+    assert executor.undo_last_batch() == batch_id
+    assert (first / "contents.txt").read_text(encoding="utf-8") == "one"
+    assert (second / "contents.txt").read_text(encoding="utf-8") == "two"
+
+
+@pytest.mark.parametrize("phase", ["staging", "finalization"])
+def test_network_directory_failure_restores_original_paths(
+    tmp_path, monkeypatch, phase
+):
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    first.mkdir()
+    second.mkdir()
+    (first / "contents.txt").write_text("one", encoding="utf-8")
+    (second / "contents.txt").write_text("two", encoding="utf-8")
+    real_replace = __import__("os").replace
+    failed = False
+
+    def replace_once(source, target):
+        nonlocal failed
+        source_path = Path(source)
+        target_path = Path(target)
+        should_fail = (
+            phase == "staging"
+            and source_path == second
+            and target_path.name.startswith(".rf_tmp_")
+        ) or (
+            phase == "finalization"
+            and source_path.name.startswith(".rf_tmp_")
+            and target_path == second
+        )
+        if should_fail and not failed:
+            failed = True
+            raise OSError("simulated network disconnect")
+        return real_replace(source, target)
+
+    monkeypatch.setattr("renameforge.core.executor.os.replace", replace_once)
+    executor = RenameExecutor(UndoJournal(tmp_path / "journal.sqlite3"))
+
+    with pytest.raises(RenameExecutionError, match="simulated network disconnect"):
+        executor.execute_batch([_item(first, second), _item(second, first)])
+
+    assert failed
+    assert (first / "contents.txt").read_text(encoding="utf-8") == "one"
+    assert (second / "contents.txt").read_text(encoding="utf-8") == "two"
+    assert not list(tmp_path.glob(".rf_tmp_*"))
+
+
 def test_executor_refuses_collision_status(tmp_path):
     source = tmp_path / "source.txt"
     source.write_text("content", encoding="utf-8")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import stat
 from pathlib import Path
 from typing import Iterable
 
@@ -42,4 +43,20 @@ def collect_files(
                 continue
             absolute = candidate.absolute()
             found.setdefault(os.path.normcase(os.fspath(absolute)), absolute)
+    return sorted(found.values(), key=lambda item: (item.name.casefold(), str(item)))
+
+
+def collect_directories(paths: Iterable[str | Path]) -> list[Path]:
+    """Return the exact directory arguments without walking their contents."""
+    found: dict[str, Path] = {}
+    for raw_path in paths:
+        path = Path(raw_path).expanduser()
+        try:
+            mode = path.stat().st_mode
+        except OSError as error:
+            raise OSError(f"Cannot access directory {path}: {error}") from error
+        if not stat.S_ISDIR(mode):
+            raise ValueError(f"Not a directory: {path}")
+        absolute = path.absolute()
+        found.setdefault(os.path.normcase(os.fspath(absolute)), absolute)
     return sorted(found.values(), key=lambda item: (item.name.casefold(), str(item)))

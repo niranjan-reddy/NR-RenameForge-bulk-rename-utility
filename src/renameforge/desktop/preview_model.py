@@ -19,6 +19,7 @@ class PreviewTableModel(QAbstractTableModel):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._items: list[RenameItem] = []
+        self._directory_paths: set[Path] = set()
         self._visible_rows: list[int] = []
         self._filter = "All"
 
@@ -60,7 +61,11 @@ class PreviewTableModel(QAbstractTableModel):
                 "",
                 item.source_path.name,
                 item.target_path.name,
-                item.target_path.suffix or "—",
+                (
+                    "—"
+                    if item.source_path in self._directory_paths
+                    else item.target_path.suffix or "—"
+                ),
                 item.source_path.parent.name or str(item.source_path.parent),
                 self._status_label(item.status),
             )
@@ -125,6 +130,9 @@ class PreviewTableModel(QAbstractTableModel):
     def set_items(self, items: list[RenameItem]) -> None:
         self.beginResetModel()
         self._items = list(items)
+        self._directory_paths = {
+            item.source_path for item in self._items if item.source_path.is_dir()
+        }
         self._rebuild_visible_rows()
         self.endResetModel()
 

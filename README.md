@@ -80,6 +80,44 @@ document's SHA-256 digest is saved in the platform-specific RenameForge
 `config.json`, so changed or missing terms require fresh acceptance. The same
 agreement is included in PyInstaller builds alongside `LICENSE`.
 
+## Network shares and directory names
+
+RenameForge can rename files and directories on network locations that the
+operating system exposes as accessible filesystem paths. On Windows, use a
+mapped drive or UNC path such as `\\server\share\photos`; on Linux, use the
+mounted share path such as `/mnt/team/photos`. The app uses ordinary filesystem
+APIs against those paths: it does not implement SMB, NFS, FTP, or credential
+handling, and it makes no network connections of its own.
+
+The existing **Add Folder** action (and a folder passed without
+`--directories`) continues to add files contained in that folder. To rename a
+directory itself, choose **Add Folder Names** in the desktop app, or pass exact
+directory paths with `--directories` in the CLI:
+
+```shell
+PYTHONPATH=src python -m renameforge.main --cli --directories \
+  "/mnt/team/old-project" --preset "Directory Cleanup" --dry-run
+PYTHONPATH=src python -m renameforge.main --cli --directories \
+  "/mnt/team/old-project" --preset "Directory Cleanup" --apply
+```
+
+The selected directory is renamed as a single filesystem entry, and its
+contents move with it unchanged. Rename descendants in a separate batch: a
+changing directory and any selected descendant cannot be renamed together
+because moving the parent would invalidate the descendant's source path. Ensure
+the share is mounted/reachable and that your account has the required
+permissions before previewing and applying.
+Directory rules operate on the full directory name; extension-only rules have
+no effect on directories.
+
+Network operations remain subject to server and mount behavior. Two-phase
+staging and rollback are best-effort if a connection drops, another client
+changes the same names, or the server rejects an operation; temporary
+`.rf_tmp_<uuid>` entries may need manual recovery after a severe disconnect.
+The undo journal is stored locally, so undo also requires the same journal and
+the network paths to be available. Keep an independent backup before applying
+changes to a share.
+
 ## Command-line interface
 
 Saved presets can be previewed safely before applying them:
@@ -98,6 +136,8 @@ The CLI accepts individual files and folders as positional paths; use
 `--recursive` to include subfolders. Presets created in the desktop app are
 available to the CLI through the same local SQLite database. Dry-run is the
 default when neither `--dry-run` nor `--apply` is specified.
+Use `--directories` to treat each positional path as an exact directory name
+to rename; this mode cannot be combined with `--recursive`.
 
 For a first non-interactive run, explicitly acknowledge the displayed EULA:
 
@@ -115,7 +155,9 @@ then moves staged files to their destinations, so cycles and swaps do not
 overwrite one another. If an operation fails, the executor attempts to restore
 the original paths. Successful batches are recorded in the local SQLite WAL
 journal; **Undo Last Batch** validates current paths and performs a similarly
-staged reverse rename. Keep a separate backup before applying bulk operations.
+staged reverse rename. On network shares, server or connection failures can
+prevent rollback, so keep a separate backup and verify that the share is
+reachable before applying bulk operations.
 
 ## Personal and non-profit license
 

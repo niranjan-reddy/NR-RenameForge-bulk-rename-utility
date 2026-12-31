@@ -63,6 +63,30 @@ def test_rule_card_updates_the_composed_rule(qapp: QApplication) -> None:
     window.close()
 
 
+def test_add_folder_names_selects_directory_and_reports_invalid_paths(
+    tmp_path: Path, qapp: QApplication
+) -> None:
+    directory = tmp_path / "share-folder"
+    directory.mkdir()
+    child = directory / "inside.txt"
+    child.touch()
+    window = MainWindow(journal=UndoJournal(":memory:"))
+
+    window.add_directory_names([directory])
+
+    assert window.sources == [directory]
+    assert window.preview_model.items[0].source_path == directory
+    assert window.preview_model.data(window.preview_model.index(0, 3)) == "—"
+    window.add_paths([child])
+    window.add_rule(FindReplaceRule(find="folder", replace="renamed"))
+    assert all(item.status.value == "INVALID" for item in window.preview_model.items)
+    assert not window.apply_button.isEnabled()
+
+    window.add_directory_names([tmp_path / "missing-share"])
+    assert "Could not add directory" in window.statusBar().currentMessage()
+    window.close()
+
+
 def test_first_run_eula_requires_explicit_acceptance(
     tmp_path: Path, qapp: QApplication
 ) -> None:

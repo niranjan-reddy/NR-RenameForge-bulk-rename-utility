@@ -5,9 +5,9 @@ from pathlib import Path
 import renameforge.config as app_config
 from renameforge.cli import main as cli_main
 from renameforge.config import accept_eula, has_accepted_eula
-from renameforge.core.ingest import collect_files
+from renameforge.core.ingest import collect_directories, collect_files
 from renameforge.core.journal import UndoJournal
-from renameforge.core.rules import FindReplaceRule, serialize_rule
+from renameforge.core.rules import FindReplaceRule, InsertAffixRule, serialize_rule
 from renameforge.main import main as app_main
 
 
@@ -103,6 +103,64 @@ def test_cli_dry_run_apply_and_undo(tmp_path: Path, capsys) -> None:
     assert not renamed.exists()
 
 
+def test_cli_can_rename_a_directory_and_undo_it(tmp_path: Path, capsys) -> None:
+    journal = _journal(tmp_path)
+    config_path = _accepted_config(tmp_path)
+    journal.save_preset(
+        "Directory Prefix",
+        [
+            {
+                "enabled": True,
+                "rule": serialize_rule(
+                    InsertAffixRule(action="prefix", text="new_")
+                ),
+            }
+        ],
+    )
+    share = tmp_path / "mounted-share"
+    original = share / "old-folder"
+    original.mkdir(parents=True)
+    child = original / "inside.txt"
+    child.write_text("content", encoding="utf-8")
+    renamed = share / "new_old-folder"
+
+    assert cli_main(
+        [
+            "--cli",
+            "--directories",
+            str(original),
+            "--preset",
+            "Directory Prefix",
+            "--dry-run",
+        ],
+        journal=journal,
+        config_path=config_path,
+    ) == 0
+    assert original.is_dir()
+    assert "directory(s) would be renamed" in capsys.readouterr().out
+
+    assert cli_main(
+        [
+            "--cli",
+            "--directories",
+            str(original),
+            "--preset",
+            "Directory Prefix",
+            "--apply",
+        ],
+        journal=journal,
+        config_path=config_path,
+    ) == 0
+    assert (renamed / child.name).read_text(encoding="utf-8") == "content"
+    assert not original.exists()
+
+    assert cli_main(
+        ["--cli", "--undo-last"], journal=journal, config_path=config_path
+    ) == 0
+    assert child.read_text(encoding="utf-8") == "content"
+    assert not renamed.exists()
+
+
 def test_cli_blocks_duplicate_destinations(tmp_path: Path, capsys) -> None:
     journal = _journal(tmp_path)
     config_path = _accepted_config(tmp_path)
@@ -190,6 +248,18 @@ def test_collect_files_globs_and_recursion(tmp_path: Path) -> None:
     )
     assert [path.name for path in direct_files] == ["photo.jpg"]
     assert [path.name for path in recursive_files] == ["cover.png", "photo.jpg"]
+
+
+def test_collect_directories_returns_only_explicit_directory_paths(
+    tmp_path: Path,
+) -> None:
+    parent = tmp_path / "share"
+    child = parent / "nested"
+    child.mkdir(parents=True)
+    (child / "inside.txt").touch()
+
+    assert collect_directories([parent]) == [parent]
+    assert collect_directories([child, parent, child]) == [child, parent]
 
 
 def test_entrypoint_routes_cli_arguments(monkeypatch) -> None:
