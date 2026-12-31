@@ -6,3 +6,4 @@ Exec=renameforge %F
 Terminal=false
 Categories=Utility;FileTools;
 MimeType=inode/directory;
+Icon=renameforge

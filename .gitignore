@@ -40,6 +40,12 @@ build/windows/*
 build/linux/*
 !build/windows/.gitkeep
 !build/linux/.gitkeep
+!build/make_icon.py
+!build/windows/RenameForge.spec
+!build/windows/build_windows.ps1
+!build/windows/renameforge.ico
+!build/linux/RenameForge-linux.spec
+!build/linux/renameforge.png
 !build/windows/installer.iss
 !build/linux/build_linux.sh
 !build/linux/control
