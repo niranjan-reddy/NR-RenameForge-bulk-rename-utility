@@ -1,1 +1,1 @@
-"""Desktop application shell; full widgets are not part of this core milestone."""
+"""PySide6 desktop interface for offline bulk file renaming."""

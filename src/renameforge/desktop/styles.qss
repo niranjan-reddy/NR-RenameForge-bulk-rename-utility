@@ -1,1 +1,99 @@
-/* RenameForge desktop theme stylesheet placeholder. */
+/* RenameForge JetBrains Islands-inspired dark desktop theme. */
+QWidget {
+    background-color: #1e1f22;
+    color: #dfe1e5;
+    font-family: "Inter", "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+QMainWindow, QDialog {
+    background-color: #1e1f22;
+}
+QToolBar {
+    background-color: #25262a;
+    border: 0;
+    border-bottom: 1px solid #393b40;
+    spacing: 8px;
+    padding: 8px;
+}
+QPushButton, QToolButton, QComboBox, QLineEdit, QSpinBox {
+    background-color: #2b2d30;
+    border: 1px solid #45474d;
+    border-radius: 7px;
+    padding: 7px 10px;
+    selection-background-color: #3574f0;
+}
+QPushButton:hover, QToolButton:hover {
+    background-color: #37393e;
+    border-color: #5a5d64;
+}
+QPushButton:disabled {
+    color: #777a80;
+    background-color: #25262a;
+}
+QPushButton#primaryButton {
+    background-color: #3574f0;
+    border-color: #3574f0;
+    color: #ffffff;
+    font-weight: 600;
+    padding: 10px 18px;
+}
+QPushButton#primaryButton:hover {
+    background-color: #4b85f5;
+}
+QLineEdit, QSpinBox, QComboBox {
+    min-height: 22px;
+}
+QComboBox QAbstractItemView {
+    background-color: #2b2d30;
+    border: 1px solid #45474d;
+    selection-background-color: #3574f0;
+}
+QCheckBox {
+    spacing: 8px;
+}
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+}
+QFrame#ruleCard, QGroupBox {
+    background-color: #25262a;
+    border: 1px solid #393b40;
+    border-radius: 10px;
+}
+QLabel#dialogHeading {
+    font-size: 18px;
+    font-weight: 600;
+    padding: 4px 0;
+}
+QLabel#ruleError {
+    color: #ff7b72;
+}
+QTableView {
+    background-color: #1e1f22;
+    alternate-background-color: #242529;
+    gridline-color: #34363b;
+    border: 1px solid #393b40;
+    border-radius: 8px;
+    selection-background-color: #293d5d;
+}
+QHeaderView::section {
+    background-color: #25262a;
+    border: 0;
+    border-bottom: 1px solid #393b40;
+    padding: 9px;
+    font-weight: 600;
+}
+QStatusBar {
+    background-color: #25262a;
+    border-top: 1px solid #393b40;
+}
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+QTextBrowser {
+    background-color: #25262a;
+    border: 1px solid #393b40;
+    border-radius: 8px;
+    padding: 8px;
+}

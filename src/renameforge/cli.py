@@ -1,21 +1,158 @@
-"""Command-line entry point placeholder for headless batch execution."""
+"""Headless batch execution using saved offline rule presets."""
 
 import argparse
+import sys
+from collections.abc import Sequence
+
+from renameforge.core.executor import RenameExecutionError, RenameExecutor
+from renameforge.core.ingest import collect_files
+from renameforge.core.journal import UndoJournal
+from renameforge.core.models import RenameItem, RenameStatus
+from renameforge.core.rules import (
+    Rule,
+    apply_rules_to_paths,
+    deserialize_rule,
+)
+from renameforge.core.validator import validate_batch
 
 
-def main() -> int:
+def _load_rules(journal: UndoJournal, preset_name: str) -> list[Rule]:
+    data = journal.load_preset(preset_name)
+    if data is None:
+        raise ValueError(f"Preset not found: {preset_name}")
+    rules: list[Rule] = []
+    for entry in data:
+        if entry.get("enabled", True) is False:
+            continue
+        rule_data = entry.get("rule", entry)
+        if not isinstance(rule_data, dict):
+            raise ValueError(f"Preset {preset_name!r} contains an invalid rule")
+        rules.append(deserialize_rule(rule_data))
+    return rules
+
+
+def _format_preview(items: list[RenameItem]) -> str:
+    rows = [
+        (item.source_path.name, item.target_path.name, item.status.value)
+        for item in items
+    ]
+    widths = [
+        max(len(header), *(len(row[index]) for row in rows))
+        for index, header in enumerate(("Original Name", "New Name", "Status"))
+    ]
+    lines = [
+        f"{'Original Name':<{widths[0]}}  {'New Name':<{widths[1]}}  Status",
+        f"{'-' * widths[0]}  {'-' * widths[1]}  {'-' * widths[2]}",
+    ]
+    lines.extend(
+        f"{old:<{widths[0]}}  {new:<{widths[1]}}  {status}"
+        for old, new, status in rows
+    )
+    return "\n".join(lines)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    journal: UndoJournal | None = None,
+) -> int:
+    """Run CLI preview, apply, or undo; preview is the safe default."""
     parser = argparse.ArgumentParser(
         prog="renameforge",
-        description="RenameForge headless bulk renaming utility.",
+        description="Rename files using locally saved RenameForge presets.",
+    )
+    parser.add_argument("--cli", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--version", action="version", version="RenameForge 0.1.0")
+    parser.add_argument("paths", nargs="*", help="Files or folders to process")
+    parser.add_argument("--preset", help="Saved preset name")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
+        "--dry-run", action="store_true", help="Preview without renaming (default)"
+    )
+    action.add_argument(
+        "--apply", action="store_true", help="Apply the validated rename"
+    )
+    action.add_argument(
+        "--undo-last", action="store_true", help="Undo the latest completed batch"
     )
     parser.add_argument(
-        "--version",
-        action="version",
-        version="RenameForge 0.1.0",
+        "--recursive", action="store_true", help="Include files in subfolders"
     )
-    parser.parse_args()
-    parser.error("The CLI batch interface is not implemented yet.")
-    return 2
+    args = parser.parse_args(argv)
+    store = journal or UndoJournal()
+
+    if args.undo_last:
+        if args.paths or args.preset or args.recursive:
+            parser.error(
+                "--undo-last cannot be combined with paths, --preset, or --recursive"
+            )
+        batch = store.get_last_batch()
+        if batch is None:
+            print("There is no completed batch to undo", file=sys.stderr)
+            return 1
+        try:
+            RenameExecutor(store).undo_last_batch()
+        except RenameExecutionError as error:
+            print(f"Undo failed: {error}", file=sys.stderr)
+            return 1
+        print(f"Undid batch {batch.batch_id} ({len(batch.paths)} files)")
+        return 0
+
+    if not args.paths:
+        parser.error("provide one or more files/folders, or use --undo-last")
+    if not args.preset:
+        parser.error("--preset is required for preview and apply")
+    try:
+        rules = _load_rules(store, args.preset)
+    except Exception as error:
+        print(f"Could not load preset: {error}", file=sys.stderr)
+        return 2
+
+    try:
+        sources = collect_files(args.paths, recursive=args.recursive)
+    except OSError as error:
+        print(f"Could not read the supplied paths: {error}", file=sys.stderr)
+        return 2
+    if not sources:
+        print("No files matched the supplied paths", file=sys.stderr)
+        return 2
+    try:
+        targets = apply_rules_to_paths(sources, rules)
+    except Exception as error:
+        print(f"Could not build preview: {error}", file=sys.stderr)
+        return 2
+    preview = validate_batch(
+        [
+            RenameItem(source_path=source, target_path=target)
+            for source, target in zip(sources, targets)
+        ]
+    )
+    print(_format_preview(preview))
+    blocked = [
+        item
+        for item in preview
+        if item.status in {RenameStatus.COLLISION, RenameStatus.INVALID}
+    ]
+    if blocked:
+        for item in blocked:
+            print(f"{item.source_path.name}: {item.message}", file=sys.stderr)
+        return 2
+    if not args.apply:
+        changed_count = sum(
+            item.status == RenameStatus.OK for item in preview
+        )
+        print(f"Dry run: {changed_count} file(s) would be renamed")
+        return 0
+    try:
+        batch_id = RenameExecutor(store).execute_batch(
+            preview,
+            preset_name=args.preset,
+        )
+    except RenameExecutionError as error:
+        print(f"Rename failed: {error}", file=sys.stderr)
+        return 1
+    print(f"Applied batch {batch_id}")
+    return 0
 
 
 if __name__ == "__main__":

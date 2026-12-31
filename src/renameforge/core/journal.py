@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -74,8 +75,52 @@ class UndoJournal:
                     new_path TEXT NOT NULL,
                     PRIMARY KEY (batch_id, position)
                 );
+                CREATE TABLE IF NOT EXISTS presets (
+                    name TEXT PRIMARY KEY COLLATE NOCASE,
+                    rules_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
+
+    def save_preset(self, name: str, rules: list[dict[str, object]]) -> None:
+        """Create or replace a named, JSON-serializable rule preset."""
+        normalized_name = name.strip()
+        if not normalized_name:
+            raise ValueError("Preset name cannot be empty")
+        rules_json = json.dumps(rules, ensure_ascii=False)
+        timestamp = datetime.now(timezone.utc).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT INTO presets (name, rules_json, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET "
+                "rules_json = excluded.rules_json, updated_at = excluded.updated_at",
+                (normalized_name, rules_json, timestamp),
+            )
+
+    def load_preset(self, name: str) -> list[dict[str, object]] | None:
+        """Load a preset by name, returning ``None`` when it does not exist."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT rules_json FROM presets WHERE name = ? COLLATE NOCASE",
+                (name.strip(),),
+            ).fetchone()
+        if row is None:
+            return None
+        data = json.loads(row["rules_json"])
+        if not isinstance(data, list) or not all(
+            isinstance(entry, dict) for entry in data
+        ):
+            raise ValueError(f"Preset {name!r} contains invalid rule data")
+        return data
+
+    def list_presets(self) -> list[str]:
+        """Return saved preset names in case-insensitive alphabetical order."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT name FROM presets ORDER BY name COLLATE NOCASE"
+            ).fetchall()
+        return [row["name"] for row in rows]
 
     def record_batch(
         self,
