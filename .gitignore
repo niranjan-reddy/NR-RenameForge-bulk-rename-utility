@@ -31,6 +31,16 @@ pip-wheel-metadata/
 installer/Output/
 release/
 
+# Keep the tracked build target directories while ignoring generated contents
+!build/
+build/*
+!build/windows/
+!build/linux/
+build/windows/*
+build/linux/*
+!build/windows/.gitkeep
+!build/linux/.gitkeep
+
 # Log files
 *.log
 

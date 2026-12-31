@@ -1,0 +1,1 @@
+"""Placeholder module for composable desktop rule cards."""

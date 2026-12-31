@@ -1,0 +1,1 @@
+"""Desktop application shell; full widgets are not part of this core milestone."""

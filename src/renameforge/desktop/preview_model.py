@@ -1,0 +1,1 @@
+"""Placeholder module for the desktop rename preview table model."""
