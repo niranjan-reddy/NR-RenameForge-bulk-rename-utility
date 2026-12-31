@@ -40,6 +40,10 @@ build/windows/*
 build/linux/*
 !build/windows/.gitkeep
 !build/linux/.gitkeep
+!build/windows/installer.iss
+!build/linux/build_linux.sh
+!build/linux/control
+!build/linux/renameforge.desktop
 
 # Log files
 *.log

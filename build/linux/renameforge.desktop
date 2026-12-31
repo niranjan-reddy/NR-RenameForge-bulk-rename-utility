@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RenameForge
+Comment=Offline bulk file renaming utility
+Exec=renameforge %F
+Terminal=false
+Categories=Utility;FileTools;
+MimeType=inode/directory;

@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
+import renameforge.config as app_config
 from renameforge.cli import main as cli_main
+from renameforge.config import accept_eula, has_accepted_eula
 from renameforge.core.ingest import collect_files
 from renameforge.core.journal import UndoJournal
 from renameforge.core.rules import FindReplaceRule, serialize_rule
@@ -11,6 +13,33 @@ from renameforge.main import main as app_main
 
 def _journal(tmp_path: Path) -> UndoJournal:
     return UndoJournal(tmp_path / "state" / "renameforge.sqlite3")
+
+
+def _accepted_config(tmp_path: Path) -> Path:
+    config_path = tmp_path / "config.json"
+    accept_eula(config_path)
+    return config_path
+
+
+def test_eula_resolution_prefers_frozen_bundle_then_source(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.delattr(app_config.sys, "_MEIPASS", raising=False)
+    assert app_config.get_eula_path() == Path(__file__).parents[1] / "EULA.md"
+
+    bundled = tmp_path / "renameforge" / "legal" / "EULA.md"
+    bundled.parent.mkdir(parents=True)
+    bundled.write_text("# Packaged EULA", encoding="utf-8")
+    monkeypatch.setattr(app_config.sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert app_config.get_eula_path() == bundled
+
+    missing_bundle = tmp_path / "missing-bundle"
+    monkeypatch.setattr(
+        app_config.sys, "_MEIPASS", str(missing_bundle), raising=False
+    )
+    assert app_config.get_eula_path() == (
+        missing_bundle / "renameforge" / "legal" / "EULA.md"
+    )
 
 
 def test_preset_round_trip(tmp_path: Path) -> None:
@@ -34,6 +63,7 @@ def test_preset_round_trip(tmp_path: Path) -> None:
 
 def test_cli_dry_run_apply_and_undo(tmp_path: Path, capsys) -> None:
     journal = _journal(tmp_path)
+    config_path = _accepted_config(tmp_path)
     journal.save_preset(
         "Photo Cleanup",
         [
@@ -53,6 +83,7 @@ def test_cli_dry_run_apply_and_undo(tmp_path: Path, capsys) -> None:
     assert cli_main(
         ["--cli", str(photos), "--preset", "Photo Cleanup", "--dry-run"],
         journal=journal,
+        config_path=config_path,
     ) == 0
     assert original.exists()
     assert "new_photo.jpg" in capsys.readouterr().out
@@ -60,17 +91,21 @@ def test_cli_dry_run_apply_and_undo(tmp_path: Path, capsys) -> None:
     assert cli_main(
         ["--cli", str(photos), "--preset", "Photo Cleanup", "--apply"],
         journal=journal,
+        config_path=config_path,
     ) == 0
     renamed = photos / "new_photo.jpg"
     assert renamed.read_text(encoding="utf-8") == "image bytes"
 
-    assert cli_main(["--cli", "--undo-last"], journal=journal) == 0
+    assert cli_main(
+        ["--cli", "--undo-last"], journal=journal, config_path=config_path
+    ) == 0
     assert original.read_text(encoding="utf-8") == "image bytes"
     assert not renamed.exists()
 
 
 def test_cli_blocks_duplicate_destinations(tmp_path: Path, capsys) -> None:
     journal = _journal(tmp_path)
+    config_path = _accepted_config(tmp_path)
     journal.save_preset(
         "Same Name",
         [
@@ -86,13 +121,60 @@ def test_cli_blocks_duplicate_destinations(tmp_path: Path, capsys) -> None:
     (folder / "second.txt").write_text("2", encoding="utf-8")
 
     result = cli_main(
-        [str(folder), "--preset", "Same Name", "--apply"], journal=journal
+        [str(folder), "--preset", "Same Name", "--apply"],
+        journal=journal,
+        config_path=config_path,
     )
 
     assert result == 2
     assert (folder / "first.txt").exists()
     assert (folder / "second.txt").exists()
     assert "COLLISION" in capsys.readouterr().out
+
+
+def test_cli_requires_explicit_eula_acceptance_and_rechecks_changed_terms(
+    tmp_path: Path, capsys
+) -> None:
+    config_path = tmp_path / "config.json"
+    license_path = tmp_path / "EULA.md"
+    license_path.write_text("# Terms v1\n", encoding="utf-8")
+    journal = _journal(tmp_path)
+    config_path.write_text('{"eula_accepted": true}\n', encoding="utf-8")
+    assert not has_accepted_eula(config_path, eula_path=license_path)
+    config_path.unlink()
+
+    assert cli_main(
+        ["--cli", "--undo-last"],
+        journal=journal,
+        config_path=config_path,
+        eula_path=license_path,
+    ) == 3
+    assert not config_path.exists()
+    assert "Terms v1" in capsys.readouterr().out
+
+    assert cli_main(
+        ["--cli", "--accept-eula", "--undo-last"],
+        journal=journal,
+        config_path=config_path,
+        eula_path=license_path,
+    ) == 1
+    assert has_accepted_eula(config_path, eula_path=license_path)
+
+    license_path.write_text("# Terms v2\n", encoding="utf-8")
+    assert not has_accepted_eula(config_path, eula_path=license_path)
+
+
+def test_cli_fails_closed_when_eula_is_missing(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.json"
+    result = cli_main(
+        ["--cli", "--undo-last"],
+        journal=_journal(tmp_path),
+        config_path=config_path,
+        eula_path=tmp_path / "missing.md",
+    )
+
+    assert result == 3
+    assert not config_path.exists()
 
 
 def test_collect_files_globs_and_recursion(tmp_path: Path) -> None:

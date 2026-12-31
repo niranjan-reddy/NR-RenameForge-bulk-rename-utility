@@ -1,0 +1,8 @@
+Package: renameforge
+Version: 0.1.0
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: Kaya Niranjan Kumar Reddy
+Description: Offline bulk file renaming utility
+ RenameForge previews and safely applies batch file renames locally.

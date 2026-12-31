@@ -1,9 +1,12 @@
 """Headless batch execution using saved offline rule presets."""
 
 import argparse
+import hashlib
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
+from renameforge.config import accept_eula, has_accepted_eula, read_eula
 from renameforge.core.executor import RenameExecutionError, RenameExecutor
 from renameforge.core.ingest import collect_files
 from renameforge.core.journal import UndoJournal
@@ -55,6 +58,8 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     journal: UndoJournal | None = None,
+    config_path: str | Path | None = None,
+    eula_path: str | Path | None = None,
 ) -> int:
     """Run CLI preview, apply, or undo; preview is the safe default."""
     parser = argparse.ArgumentParser(
@@ -65,6 +70,11 @@ def main(
     parser.add_argument("--version", action="version", version="RenameForge 0.1.0")
     parser.add_argument("paths", nargs="*", help="Files or folders to process")
     parser.add_argument("--preset", help="Saved preset name")
+    parser.add_argument(
+        "--accept-eula",
+        action="store_true",
+        help="Accept the displayed EULA on first use",
+    )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--dry-run", action="store_true", help="Preview without renaming (default)"
@@ -79,6 +89,48 @@ def main(
         "--recursive", action="store_true", help="Include files in subfolders"
     )
     args = parser.parse_args(argv)
+
+    try:
+        eula_content = read_eula(eula_path)
+        eula_text = eula_content.decode("utf-8")
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        print(f"Cannot load the EULA; refusing to continue: {error}", file=sys.stderr)
+        return 3
+
+    if not has_accepted_eula(config_path, eula_path=eula_path):
+        print(eula_text)
+        digest = hashlib.sha256(eula_content).hexdigest()
+        if args.accept_eula:
+            accepted = True
+        elif sys.stdin.isatty():
+            try:
+                accepted = input(
+                    'Type "ACCEPT" to agree to the EULA and continue: '
+                ).strip() == "ACCEPT"
+            except EOFError:
+                accepted = False
+        else:
+            accepted = False
+            print(
+                "First use requires acceptance. Review the agreement above and "
+                "rerun with --accept-eula.",
+                file=sys.stderr,
+            )
+        if not accepted:
+            print("EULA not accepted; no operation was performed.", file=sys.stderr)
+            return 3
+        try:
+            accept_eula(config_path, eula_hash=digest)
+        except (OSError, ValueError) as error:
+            print(f"Could not save EULA acceptance: {error}", file=sys.stderr)
+            return 3
+        if not has_accepted_eula(config_path, eula_path=eula_path):
+            print(
+                "Could not verify EULA acceptance; refusing to continue.",
+                file=sys.stderr,
+            )
+            return 3
+
     store = journal or UndoJournal()
 
     if args.undo_last:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -16,10 +18,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from renameforge.config import get_eula_path, read_eula
+
 
 def eula_path() -> Path:
     """Return the bundled Markdown EULA location."""
-    return Path(__file__).resolve().parents[1] / "EULA.md"
+    return get_eula_path()
 
 
 class EulaDialog(QDialog):
@@ -73,12 +77,13 @@ def show_eula(
     *,
     acceptance_required: bool = False,
     path: str | Path | None = None,
+    on_accept: Callable[[str], None] | None = None,
 ) -> bool:
     """Show the bundled EULA; fail closed if the license cannot be read."""
-    license_path = Path(path) if path is not None else eula_path()
     try:
-        markdown = license_path.read_text(encoding="utf-8")
-    except OSError as error:
+        content = read_eula(path)
+        markdown = content.decode("utf-8")
+    except (OSError, UnicodeDecodeError, ValueError) as error:
         QMessageBox.critical(
             parent,
             "License unavailable",
@@ -95,7 +100,18 @@ def show_eula(
     dialog = EulaDialog(
         markdown, acceptance_required=acceptance_required, parent=parent
     )
-    return dialog.exec() == QDialog.DialogCode.Accepted
+    accepted = dialog.exec() == QDialog.DialogCode.Accepted
+    if accepted and on_accept is not None:
+        try:
+            on_accept(hashlib.sha256(content).hexdigest())
+        except (OSError, ValueError) as error:
+            QMessageBox.critical(
+                parent,
+                "Could not save acceptance",
+                f"RenameForge cannot record your acceptance and will exit.\n\n{error}",
+            )
+            return False
+    return accepted
 
 
 class AboutDialog(QDialog):

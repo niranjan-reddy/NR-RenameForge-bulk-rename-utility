@@ -1,5 +1,6 @@
 """Offscreen checks for Qt preview selection, rule cards, and EULA gating."""
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -81,4 +82,11 @@ def test_first_run_eula_requires_explicit_acceptance(
         button.click()
 
     QTimer.singleShot(0, accept_modal)
-    assert show_eula(acceptance_required=True, path=license_path)
+    displayed_hashes: list[str] = []
+    assert show_eula(
+        acceptance_required=True,
+        path=license_path,
+        on_accept=displayed_hashes.append,
+    )
+    expected_hash = hashlib.sha256(license_path.read_bytes()).hexdigest()
+    assert displayed_hashes == [expected_hash]

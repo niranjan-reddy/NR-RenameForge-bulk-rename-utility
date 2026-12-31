@@ -563,16 +563,12 @@ def run(paths: Iterable[str | Path] = ()) -> int:
     application = QApplication.instance() or QApplication(sys.argv[:1])
     application.setApplicationName("RenameForge")
     if not has_accepted_eula():
-        if not show_eula(acceptance_required=True):
+        if not show_eula(
+            acceptance_required=True,
+            on_accept=lambda digest: accept_eula(eula_hash=digest),
+        ):
             return 0
-        try:
-            accept_eula()
-        except OSError as error:
-            QMessageBox.critical(
-                None,
-                "Could not save acceptance",
-                f"RenameForge cannot record your acceptance and will exit.\n\n{error}",
-            )
+        if not has_accepted_eula():
             return 1
     window = MainWindow(paths)
     window.show()

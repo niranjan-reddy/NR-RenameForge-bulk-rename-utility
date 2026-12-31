@@ -1,0 +1,38 @@
+PROPRIETARY PERSONAL AND NON-PROFIT SOFTWARE LICENSE
+Copyright (c) 2026 Kaya Niranjan Kumar Reddy. All Rights Reserved.
+
+1. DEFINITIONS
+"Software" refers to RenameForge, including its source code, compiled binaries, installers, scripts, user interface assets, and documentation.
+"Licensor" refers to Kaya Niranjan Kumar Reddy, located in Germany.
+"You" or "Licensee" refers to the individual or non-profit organization downloading, installing, or executing the Software.
+
+2. GRATUITOUS GRANT OF LICENSE (PERSONAL & NON-PROFIT ONLY)
+Subject to strict compliance with this License and the accompanying End User License Agreement (EULA), Licensor grants You a personal, revocable, non-exclusive, non-transferable, royalty-free, and gratuitous (unentgeltliche) license to install and execute the Software solely for:
+  (a) Private, personal, non-commercial household use by an individual; or
+  (b) Internal, non-commercial educational or charitable operations by a recognized non-profit organization (e.g., an eingetragener Verein / e.V., registered charity, or accredited public educational institution) that generates no commercial profit from its use.
+
+3. STRICT RESTRICTIONS ON COMMERCIAL USE AND REDISTRIBUTION
+You are expressly prohibited from:
+  (a) Commercial Use: Using, executing, or deploying the Software, directly or indirectly, in any commercial, business, corporate, freelance, or for-profit environment, or by any government agency or commercial enterprise, regardless of whether the Software is used for internal administration or external client work;
+  (b) Redistribution & Hosting: Copying, distributing, publishing, mirroring, uploading, hosting, sublicensing, renting, leasing, lending, selling, or bundling the Software or its installers on any website, package repository, software archive, or physical media without the prior express written consent of the Licensor;
+  (c) Modification & Derivative Works: Modifying, translating, adapting, or creating derivative works of the Software for distribution to any third party;
+  (d) Reverse Engineering: Decompiling, disassembling, or reverse engineering the compiled binaries of the Software, except strictly to the extent mandatorily permitted by applicable statutory law (specifically §§ 69d, 69e of the German Copyright Act / Urheberrechtsgesetz - UrhG) for achieving interoperability, and only after Licensor has failed to provide the necessary interface information within a reasonable period following a written request.
+
+4. DISCLAIMER OF WARRANTY (GRATUITOUS PROVISION)
+BECAUSE THE SOFTWARE IS PROVIDED ENTIRELY FREE OF CHARGE (UNENTGELTLICH), THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, OR NON-INFRINGEMENT, TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW. LICENSOR DOES NOT WARRANT THAT THE SOFTWARE WILL BE UNINTERRUPTED OR ERROR-FREE.
+
+5. LIMITATION OF LIABILITY (GERMAN / EU STATUTORY COMPLIANCE)
+(a) In accordance with the statutory rules governing gratuitous provision under German law (analogous to §§ 521, 599 BGB), Licensor shall be liable exclusively for damages caused by intent (Vorsatz) or gross negligence (grobe Fahrlässigkeit) on the part of Licensor.
+(b) Any liability of Licensor for ordinary or slight negligence (einfache Fahrlässigkeit), indirect damages, consequential damages, loss of profits, business interruption, or loss/corruption of files and data is hereby expressly excluded to the fullest extent permitted by law.
+(c) Mandatory Statutory Exceptions: Nothing in this License shall exclude or limit Licensor's statutory liability for:
+    (i) Intent (Vorsatz) or gross negligence (grobe Fahrlässigkeit);
+    (ii) Injury to life, body, or health (Verletzung von Leben, Körper oder Gesundheit);
+    (iii) Fraudulent concealment of a defect (arglistiges Verschweigen eines Mangels); or
+    (iv) Mandatory liability under the German Product Liability Act (Produkthaftungsgesetz).
+(d) User Backup Duty: Because bulk file renaming modifies file paths on storage media, Licensee bears sole responsibility for maintaining verified backups of all files prior to executing any batch operation.
+
+6. TERMINATION
+This License terminates automatically without notice if You breach any of its terms. Upon termination, You must immediately cease all use of the Software and destroy all copies in Your possession.
+
+7. GOVERNING LAW AND SEVERABILITY (SALVATORISCHE KLAUSEL)
+This License shall be governed by and construed in accordance with the laws of the Federal Republic of Germany, excluding the UN Convention on Contracts for the International Sale of Goods (CISG). If any provision of this License is held to be invalid or unenforceable, the remaining provisions shall remain in full force and effect, and the invalid provision shall be replaced by the statutory provision that comes closest to its economic and legal intent.
